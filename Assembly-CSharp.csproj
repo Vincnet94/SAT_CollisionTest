@@ -46,7 +46,11 @@
      <Compile Include="Assets\Scripts\Common\UnityColors.cs" />
      <Compile Include="Assets\Scripts\Common\DebugDrawer.cs" />
      <Compile Include="Assets\Scripts\Common\NativeBuffer.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\NativeFace.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\NativePlane.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\NativeHalfEdge.cs" />
      <Folder Include="Assets" />
+     <Folder Include="Assets\Scripts\UnityNativeHull" />
      <Folder Include="Assets\Scripts\Common" />
      <Folder Include="Assets\Scripts" />
      <Folder Include="Assets\Resources" />
