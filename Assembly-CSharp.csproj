@@ -52,6 +52,7 @@
      <Compile Include="Assets\Scripts\UnityNativeHull\NativeHull.cs" />
      <Compile Include="Assets\Scripts\TestShape.cs" />
      <Compile Include="Assets\Scripts\HullTester.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\HullFactory.cs" />
      <Folder Include="Assets" />
      <Folder Include="Assets\Scripts\UnityNativeHull" />
      <Folder Include="Assets\Scripts\Common" />

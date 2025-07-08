@@ -89,13 +89,13 @@ public class HullTester : MonoBehaviour
         var collider = v.GetComponent<Collider>();
         if(collider is MeshCollider meshCollider)
         { 
-            // 从网格碰撞体创建凸包
+            return HullFactory.CreateFromMesh(meshCollider.sharedMesh);  // 从网格碰撞体创建凸包
         }
         
         var mf = v.GetComponent<MeshFilter>();
         if(mf != null && mf.sharedMesh != null)
         { 
-            // 从网格过滤器创建凸包
+            return HullFactory.CreateFromMesh(mf.sharedMesh);  // 从网格过滤器创建凸包
         }
         
         throw new InvalidOperationException($"无法从游戏对象 '{v?.name}' 创建凸包");
