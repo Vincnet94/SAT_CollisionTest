@@ -42,13 +42,15 @@
   </PropertyGroup>
   <ItemGroup>
      <Compile Include="Assets\Scripts\Common\NativeArrayNoLeakDetection.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\NativePlane.cs" />
      <Compile Include="Assets\Scripts\Common\BurstAction.cs" />
      <Compile Include="Assets\Scripts\Common\UnityColors.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\NativeHalfEdge.cs" />
      <Compile Include="Assets\Scripts\Common\DebugDrawer.cs" />
      <Compile Include="Assets\Scripts\Common\NativeBuffer.cs" />
      <Compile Include="Assets\Scripts\UnityNativeHull\NativeFace.cs" />
-     <Compile Include="Assets\Scripts\UnityNativeHull\NativePlane.cs" />
-     <Compile Include="Assets\Scripts\UnityNativeHull\NativeHalfEdge.cs" />
+     <Compile Include="Assets\Scripts\UnityNativeHull\NativeHull.cs" />
+     <Compile Include="Assets\Scripts\TestShape.cs" />
      <Folder Include="Assets" />
      <Folder Include="Assets\Scripts\UnityNativeHull" />
      <Folder Include="Assets\Scripts\Common" />
