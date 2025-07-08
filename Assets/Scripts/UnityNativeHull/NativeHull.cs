@@ -78,5 +78,10 @@ namespace UnityNativeHull
             }
         }
 
+        // 获取顶点
+        public unsafe float3 GetVertex(int index) => VerticesNative[index];
+        
+        // 获取半边
+        public unsafe NativeHalfEdge GetEdge(int index) => EdgesNative[index];
     }
 }

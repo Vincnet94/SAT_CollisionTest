@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 using UnityNativeHull;
@@ -9,6 +10,8 @@ using UnityNativeHull;
 public class HullTester : MonoBehaviour
 {
     public List<Transform> Transforms;  // 要测试的节点列表
+    
+    public DebugHullFlags HullDrawingOptions = DebugHullFlags.Outline;  // 凸包绘制选项
     
     [Header("可视化选项")]
     public bool DrawIsCollided;  // 绘制碰撞状态
@@ -104,7 +107,22 @@ public class HullTester : MonoBehaviour
     // 处理凸包碰撞检测
     private void HandleHullCollisions()
     {
-        
+        for (int i = 0; i < Transforms.Count; ++i)
+        {
+            var tA = Transforms[i];
+            if (tA == null)
+                continue;
+
+            // 获取凸包和节点信息
+            var hullA = Hulls[tA.GetInstanceID()].Hull;
+            //RigidTransform是Unity.Mathematics下的高性能结构体，就是为了之后的变换速度快，只关心位置角度这些信息
+            var transformA = new RigidTransform(tA.rotation, tA.position);
+
+            // 绘制凸包调试信息，主要就是外部轮廓
+            HullDrawingUtility.DrawDebugHull(hullA, transformA, HullDrawingOptions);
+            
+            
+        }
     }
     
     void OnDestroy() => EnsureDestroyed();
