@@ -2230,7 +2230,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 895030710}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe5597794b86a8445bff420f6db6c851, type: 3}
+  m_Script: {fileID: 11500000, guid: d58051fa01e1490085975a5cfb15aefe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   Transforms:
@@ -2238,10 +2238,6 @@ MonoBehaviour:
   - {fileID: 1684599809}
   - {fileID: 2000962621}
   - {fileID: 843894471}
-  HullDrawingOptions: 8
-  DrawIsCollided: 1
-  DrawIntersection: 1
-  LogContact: 0
 --- !u!4 &895030712
 Transform:
   m_ObjectHideFlags: 0
