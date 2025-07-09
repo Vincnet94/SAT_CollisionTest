@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using Common;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 using UnityNativeHull;
+using Debug = UnityEngine.Debug;
 
 [ExecuteInEditMode] // 在编辑模式下执行
 public class HullTester : MonoBehaviour
@@ -121,7 +125,37 @@ public class HullTester : MonoBehaviour
             // 绘制凸包调试信息，主要就是外部轮廓
             HullDrawingUtility.DrawDebugHull(hullA, transformA, HullDrawingOptions);
             
-            
+            // 与其他物体的碰撞检测
+            for (int j = i + 1; j < Transforms.Count; j++)
+            {
+                var tB = Transforms[j];
+                if (tB == null)
+                    continue;
+
+                if (!tA.hasChanged && !tB.hasChanged)
+                    continue;
+                
+                var hullB = Hulls[tB.GetInstanceID()].Hull;
+                var transformB = new RigidTransform(tB.rotation, tB.position);
+
+                // 绘制碰撞信息
+                DrawHullCollision(tA.gameObject, tB.gameObject, transformA, hullA, transformB, hullB);
+            }
+        }
+    }
+    
+    // 绘制凸包碰撞信息
+    public void DrawHullCollision(GameObject a, GameObject b, RigidTransform t1, NativeHull hull1, RigidTransform t2, NativeHull hull2)
+    {
+        var collision = HullCollision.GetDebugCollisionInfo(t1, hull1, t2, hull2);
+        if (collision.IsColliding)
+        {
+            // 绘制碰撞状态
+            if(DrawIsCollided)
+            {
+                DebugDrawer.DrawSphere(t1.pos, 0.1f, UnityColors.GhostDodgerBlue);
+                DebugDrawer.DrawSphere(t2.pos, 0.1f, UnityColors.GhostDodgerBlue);
+            }
         }
     }
     
