@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Unity.Burst;
 using UnityNativeHull;
 
-[DebuggerDisplay("TestShape: Id={Id}")]
+[DebuggerDisplay("TestShape: Id={Id}")] //在断点调试时显示自定义信息
 [BurstCompile]  // 启用 Burst 编译器优化此结构体的性能
 //IEquatable是为了重载Equals判等操作，而IComparable是为了CompareTo比较
 public struct TestShape : IEquatable<TestShape>, IComparable<TestShape>

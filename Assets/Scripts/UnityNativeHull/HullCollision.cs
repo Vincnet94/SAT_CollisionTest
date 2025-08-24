@@ -15,7 +15,7 @@ namespace UnityNativeHull
     public struct EdgeQueryResult
     {
         public int Index1;  // 边1的起始顶点索引
-        public int Index2;  // 边1的结束顶点索引
+        public int Index2;  // 边2的起始顶点索引
         public float Distance;  // 边之间的距离
     };
 
@@ -23,9 +23,9 @@ namespace UnityNativeHull
     public struct CollisionInfo
     {
         public bool IsColliding;  // 是否发生碰撞
-        public FaceQueryResult Face1;  // 第一个面查询结果
-        public FaceQueryResult Face2;  // 第二个面查询结果
-        public EdgeQueryResult Edge;  // 边查询结果
+        public FaceQueryResult Face1;  // 第一个凸包的面查询结果
+        public FaceQueryResult Face2;  // 第二个凸包的面查询结果
+        public EdgeQueryResult Edge;   // 边查询结果
     }
 
     // 包含碰撞检测的逻辑
@@ -42,14 +42,19 @@ namespace UnityNativeHull
             //主要是物体很有可能两个凸起的地方错开，实际没相交，单纯计算面就相交了。所以必须还检测边
             QueryEdgeDistance(out result.Edge, transform1, hull1, transform2, hull2);
             
+            
+            // 只有当所有检测的距离都小于0时，才判定为碰撞（无分离轴）
+            // 排除 等于0， 是因为对于浮点数来说，不容易命中 
             result.IsColliding = result.Face1.Distance < 0 && result.Face2.Distance < 0 && result.Edge.Distance < 0;
             return result;
         } 
 
-        //查询两个体之间的面距离，主要就是再找分离轴，通过每个面法线（即 plane.Normal）作为潜在的分离轴来进行计算的
+        //查询两个体之间的面距离，主要就是找分离轴，通过每个面法线（即 plane.Normal）作为潜在的分离轴来进行计算的
         public static unsafe void QueryFaceDistance(out FaceQueryResult result, RigidTransform transform1, NativeHull hull1, RigidTransform transform2, NativeHull hull2)
         {
             // 在第二个体的局部空间中进行计算
+            // 得到transform1 相对 transform2 的变换，即 localhull1 -> localhull2
+            // 即 transform 代表从 transform1坐标空间 到 transform2坐标空间 的变换矩阵
             RigidTransform transform = math.mul(math.inverse(transform2), transform1);
 
             result.Distance = -float.MaxValue;  // 初始化最远距离
@@ -59,6 +64,7 @@ namespace UnityNativeHull
             for (int i = 0; i < hull1.FaceCount; ++i)
             {
                 // 获取面平面
+                // * 是NativePlane 的重载乘法，说明plane.Normal 已经归一化
                 NativePlane plane = transform * hull1.GetPlane(i);  
                 // 获取支撑点，注意这里是用的hull2调用的hull1面的法线，
                 // 也就是说目的是找到 hull2 在这个法线反方向上最远的点（即最靠近 hull1 面的点）。
@@ -67,6 +73,10 @@ namespace UnityNativeHull
                 //计算面到支撑点的距离，法线目前就当做是探索的分离轴
                 //support 点沿着分离轴的投影值 - hull1 当前面的投影值,也就是这两个投影区间的距离。
                 float distance = plane.Distance(support);  
+                
+                //若 distance > 0：点在平面外侧（与法线同向），说明不相交，即没碰撞
+                //若 distance < 0：点在平面内侧（与法线反向）。
+                //若 distance = 0：点在平面上
                 
                 // 当 distance > 0 时，表示：
                 // support 落在了 hull1 这个面所在平面的“外面”；也就是在这个轴上存在投影间隙；
@@ -85,50 +95,53 @@ namespace UnityNativeHull
             }
         }
 
-       // 查询两个体之间的边距离
+        // 查询两个体之间的边距离
         public static unsafe void QueryEdgeDistance(out EdgeQueryResult result, RigidTransform transform1, NativeHull hull1, RigidTransform transform2, NativeHull hull2)
         {
             // 在第二个体的局部空间中进行计算
             RigidTransform transform = math.mul(math.inverse(transform2), transform1);
-
-            float3 C1 = transform.pos;  // 获取第一个刚体的位移
-
+            
+            float3 C1 = transform.pos;  // 获取hull1 在hull2 局部空间中的位置
+            
             result.Distance = -float.MaxValue;  // 初始化最远距离
             result.Index1 = -1;  // 初始化边1的索引
             result.Index2 = -1;  // 初始化边2的索引
-
+            
             // 遍历第一个体的边
             for (int i = 0; i < hull1.EdgeCount; i += 2)
             {
                 //同在一条直线边上，方向相反而已，就是为了记录下所属边，便于计算
                 NativeHalfEdge* edge1 = hull1.GetEdgePtr(i);  // 获取边1
                 NativeHalfEdge* twin1 = hull1.GetEdgePtr(i + 1);  // 获取边1的对偶边
-
+            
+                // 当报错时自动跳转，这种机制比手动断点更高效
                 Debug.Assert(edge1->Twin == i + 1 && twin1->Twin == i);  // 确保对偶关系
-
+            
+                //  math.transform 内部执行旋转和平移
                 float3 P1 = math.transform(transform, hull1.GetVertex(edge1->Origin));  // 边1起点
                 float3 Q1 = math.transform(transform, hull1.GetVertex(twin1->Origin));  // 边1终点
                 float3 E1 = Q1 - P1;  // 边1向量
-
+            
                 //边本身是没有法线的，但是他属于2个不同的面，面上就有法线了
+                // 由于向量没有位置，不需要平移，所以用 math.rotate 
                 float3 U1 = math.rotate(transform, hull1.GetPlane(edge1->Face).Normal);  // 面法线向量
                 float3 V1 = math.rotate(transform, hull1.GetPlane(twin1->Face).Normal);  // 面法线向量
-
+            
                 // 遍历第二个体的边
                 for (int j = 0; j < hull2.EdgeCount; j += 2)
                 {
                     NativeHalfEdge* edge2 = hull2.GetEdgePtr(j);  // 获取边2
                     NativeHalfEdge* twin2 = hull2.GetEdgePtr(j + 1);  // 获取边2的对偶边
-
+            
                     Debug.Assert(edge2->Twin == j + 1 && twin2->Twin == j);  // 确保对偶关系
-
+            
                     float3 P2 = hull2.GetVertex(edge2->Origin);  // 边2起点
                     float3 Q2 = hull2.GetVertex(twin2->Origin);  // 边2终点
                     float3 E2 = Q2 - P2;  // 边2向量
                    
                     float3 U2 = hull2.GetPlane(edge2->Face).Normal;  // 面法线向量
                     float3 V2 = hull2.GetPlane(twin2->Face).Normal;  // 面法线向量
-
+            
                     // 判断是否构成Minkowski支持面
                     if (IsMinkowskiFace(U1, V1, -E1, -U2, -V2, -E2))
                     {
@@ -150,11 +163,12 @@ namespace UnityNativeHull
         public static bool IsMinkowskiFace(float3 A, float3 B, float3 B_x_A, float3 C, float3 D, float3 D_x_C)
         {
             // 检查AB和CD是否在单位球上相交
-            float CBA = math.dot(C, B_x_A);
+            float CBA = math.dot(C, B_x_A); // 若结果为正，则凸体2的面法线C 与 凸体1的边B_x_A 同向。反之，反向
             float DBA = math.dot(D, B_x_A);
             float ADC = math.dot(A, D_x_C);
             float BDC = math.dot(B, D_x_C);
 
+            // 满足 面法线C、D在边B × A 两侧 && 面法线A、B在 边D × C 两侧 && 
             return CBA * DBA < 0 &&
                    ADC * BDC < 0 &&
                    CBA * BDC > 0;

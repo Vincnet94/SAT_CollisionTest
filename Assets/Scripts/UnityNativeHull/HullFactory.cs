@@ -8,29 +8,29 @@ using UnityEngine;
 
 namespace UnityNativeHull
 {
-    // 详细面定义结构体
+    // 详细面定义结构体（用于渲染）
     public struct DetailedFaceDef
     {
-        public Vector3 Center;      // 面中心点
+        public Vector3 Center;       // 面中心点
         public Vector3 Normal;       // 面法线
         public List<float3> Verts;   // 面的顶点列表
         public List<int> Indices;    // 顶点索引列表
     }
     
-    // 原生面定义结构体(不安全代码)
+    // 原生面定义结构体(不安全代码，用于碰撞)
     public unsafe struct NativeFaceDef
     {
-        public int VertexCount;     // 顶点数量
-        public int* Vertices;       // 顶点指针
+        public int VertexCount;      // 顶点数量
+        public int* Vertices;        // 顶点指针
         public int HighestIndex;     // 最高顶点索引(用于优化)
     };
 
     // 原生凸包定义结构体(不安全代码)
     public unsafe struct NativeHullDef
     {
-        public int FaceCount;                  // 面数量
-        public int VertexCount;                 // 顶点数量
-        public NativeArray<float3> VerticesNative;  // 顶点原生数组
+        public int FaceCount;        // 面数量
+        public int VertexCount;      // 顶点数量
+        public NativeArray<float3> VerticesNative;     // 顶点原生数组
         public NativeArray<NativeFaceDef> FacesNative; // 面原生数组
     };
     
@@ -43,13 +43,16 @@ namespace UnityNativeHull
         //构造最终的顶点和面数据，传入底层方法生成 NativeHull 凸包数据结构
         public static unsafe NativeHull CreateFromMesh(Mesh mesh)
         {
+            #region  1. 提取三角形面信息 (构建 DetailedFaceDef)
+            
             // 存储详细面的列表（带有顶点、法线等信息）
             var faces = new List<DetailedFaceDef>();
+            
             // 对网格顶点进行舍入处理，防止因浮点精度导致重复顶点识别失败
             var verts = mesh.vertices.Select(RoundVertex).ToArray();
             // 去除重复顶点，只保留唯一顶点
             var uniqueVerts = verts.Distinct().ToList();
-            // 获取网格的三角形索引数组（三个一组）
+            // 获取网格的三角形索引数组（三个一组，如0,1,2， 0,2,3）
             var indices = mesh.triangles;
 
             // 遍历所有三角形，每3个索引为一个三角形，主要为了收集面信息
@@ -61,12 +64,12 @@ namespace UnityNativeHull
                 var idx3 = i + 2;
 
                 // 根据索引获取三角形顶点的坐标
-                Vector3 p1 = verts[indices[idx1]];
+                Vector3 p1 = verts[indices[idx1]];  // 如：第一个三角形的 3 个顶点索引是 2、5、7，那么三角形第一个顶点坐标 verts[2] = (0,0,0)
                 Vector3 p2 = verts[indices[idx2]];
                 Vector3 p3 = verts[indices[idx3]];
 
                 // 计算三角形法线（通过叉乘两个边向量，并归一化）
-                var normal = math.normalize(math.cross(p3 - p2, p1 - p2));
+                var normal = math.normalize(math.cross(p3 - p2, p1 - p2));  // 这里用float3而不是Vector3,因为float3是非托管，而Vector3是托管
                 // 对法线进行舍入，防止法线因为浮点误差微小不同而无法正确归类
                 var roundedNormal = RoundVertex(normal);
 
@@ -78,31 +81,44 @@ namespace UnityNativeHull
                     Verts = new List<float3> { p1, p2, p3 }, // 三角形顶点
                     Indices = new List<int>
                     {
-                        uniqueVerts.IndexOf(p1), // 顶点在唯一顶点列表中的索引
+                        uniqueVerts.IndexOf(p1), // 顶点在唯一顶点列表中的索引，如1
                         uniqueVerts.IndexOf(p2),
                         uniqueVerts.IndexOf(p3)
                     }
                 });
             }
+            
+            #endregion
 
-            // 创建一个存储最终合并面定义的列表
-            var faceDefs = new List<NativeFaceDef>();
-            // 用来记录“孤立”顶点的索引，这些顶点没有被任何边界连接
-            var orphanIndices = new HashSet<int>();
+            #region 2. 三角形面分组
+           
             // 先根据法线分组，再根据共享顶点分组，合并具有相同法线和共享顶点的所有面
+            // 1. 将法线方向相同的面归为一组
+            // 2. 在同法线组中，将共享顶点的面合并
             var mergedFaces = GroupBySharedVertex(GroupByNormal(faces));
+            
+            #endregion
+            
+            #region 3. 合并面
+
+            // 创建一个存储最终合并面定义的列表，***即用于记录凸包上每个面
+            var faceDefs = new List<NativeFaceDef>();
+            // 用来记录“孤立”顶点的索引，这些顶点暂时没有被任何边界连接，后续会慢慢移除
+            var orphanIndices = new HashSet<int>();
             
             // 遍历合并后的每组面
             foreach (var faceGroup in mergedFaces)
             {
-                // 收集该组所有面中所有顶点的索引，SelectMany 会将所有 face.Indices 扁平化成一个单一的集合（flat list），而不是一个集合的集合
+                // 收集该组所有面中所有顶点的索引，
+                //如果 faceGroup 包含 2 个面，索引分别是 [0,1,2] 和 [3,4,5]，SelectMany 会将它们合并成 [0,1,2,3,4,5]
                 var indicesFromMergedFaces = faceGroup.SelectMany(face => face.Indices).ToArray();
                 // 计算这些顶点形成的多边形的边界轮廓（边界顶点序列）
                 var border = PolygonPerimeter.CalculatePerimeter(indicesFromMergedFaces);
-                // 获取边界顶点的索引列表，提取EndIndex组成新数组
+                // 获取边界顶点的索引列表，提取EndIndex组成新数组 如[ 0, 2, 4 ]
                 var borderIndices = border.Select(b => b.EndIndex).ToArray();
                 // 找出在组内顶点索引中不在边界上的顶点，认为它们是“孤立顶点”
                 //Except(borderIndices) 会返回一个新的集合，包含 indicesFromMergedFaces 中有、但 borderIndices 中没有的元素（即差集）
+                // [1, 3, 5]
                 foreach (var idx in indicesFromMergedFaces.Except(borderIndices))
                 {
                     orphanIndices.Add(idx);
@@ -130,6 +146,11 @@ namespace UnityNativeHull
                 });
             }
             
+            #endregion
+
+            #region 4. 处理孤立顶点 并 修正受影响的顶点索引
+            //若孤立顶点索引为 2，删除后，所有索引 >=2 的顶点索引减 1（如 3 变为 2）
+            
             // 处理孤立顶点：从唯一顶点列表中删除这些顶点,把孤立顶点索引从大到小排序，逐个处理,倒着删除索引不会乱掉
             // 删除不再被使用的孤立顶点，并在所有相关面中修正因删除而发生偏移的顶点索引，确保一致，OrderByDescending从大到小排列
             foreach (var orphanIdx in orphanIndices.OrderByDescending(i => i))
@@ -151,6 +172,10 @@ namespace UnityNativeHull
                     }
                 }
             }
+
+            #endregion
+            
+            #region 5. 构造凸包
             
             // 创建一个空的 NativeHull 结构体，用于存放结果
             var result = new NativeHull();
@@ -158,23 +183,27 @@ namespace UnityNativeHull
             // 使用临时原生数组（NativeArray）存放面和顶点数据，方便后续调用本地方法构建凸包
             // Allocator.Temp就是告诉Unity，我要分配一段临时使用的原生内存，在这一帧内使用完就释放
             using (var faceNative = new NativeArray<NativeFaceDef>(faceDefs.ToArray(), Allocator.Temp))
-            using (var vertsNative = new NativeArray<float3>(uniqueVerts.ToArray(), Allocator.Temp))
             {
-                NativeHullDef hullDef;
-                hullDef.VertexCount = vertsNative.Length; // 顶点数量
-                hullDef.VerticesNative = vertsNative; // 顶点数组
-                hullDef.FaceCount = faceNative.Length; // 面数量
-                hullDef.FacesNative = faceNative; // 面数组
-            
-                // 调用本地函数根据面定义构建 NativeHull
-                SetFromFaces(ref result, hullDef);
+                using (var vertsNative = new NativeArray<float3>(uniqueVerts.ToArray(), Allocator.Temp))
+                {
+                    NativeHullDef hullDef;
+                    hullDef.VertexCount = vertsNative.Length; // 顶点数量
+                    hullDef.VerticesNative = vertsNative; // 顶点数组
+                    hullDef.FaceCount = faceNative.Length; // 面数量
+                    hullDef.FacesNative = faceNative; // 面数组
+
+                    // 调用本地函数根据面定义构建 NativeHull
+                    SetFromFaces(ref result, hullDef);
+                }
             }
-            
+
             // 标记结果为已创建状态
             result.IsCreated = true;
             
             // 返回最终生成的凸包
             return result;
+            
+            #endregion
         }
         
         // 从面定义设置凸包（NativeHull）结构体
@@ -184,17 +213,18 @@ namespace UnityNativeHull
             Debug.Assert(def.FaceCount > 0);
             Debug.Assert(def.VertexCount > 0);
 
+            #region  1. 初始化顶点数据
             // 设置顶点数量
             hull.VertexCount = def.VertexCount;
-
             // 将原生顶点数组转换为普通托管数组
             var arr = def.VerticesNative.ToArray();
-
             // 将顶点数据复制到 Persistent 分配的 NativeArray 中（长期保留）
             hull.VerticesNative = new NativeArrayNoLeakDetection<float3>(arr, Allocator.Persistent);
             // 获取底层指针
             hull.Vertices = (float3*)hull.VerticesNative.GetUnsafePtr();
+            #endregion
 
+            #region 2. 初始化面数据
             // 设置面数量
             hull.FaceCount = def.FaceCount;
             // 创建面数组，存储所有 NativeFace 结构
@@ -207,11 +237,13 @@ namespace UnityNativeHull
                 NativeFace* f = hull.Faces + k;
                 f->Edge = -1;
             }
+            #endregion
 
             // 为所有面生成平面方程（法线 + 偏移量）
             CreateFacesPlanes(ref hull, ref def);
 
             // 创建边映射表，用于查找边对的共享关系
+            // 其键为一条边对应起点和终点，值为半边索引
             var edgeMap = new Dictionary<(int v1, int v2), int>();
             // 创建一个临时的半边列表（最大容量预设为 10000）
             var edgesList = new NativeHalfEdge[10000]; // 临时边列表
@@ -323,10 +355,10 @@ namespace UnityNativeHull
             }
 
             // 获取底层原生指针
-            hull.Edges = (NativeHalfEdge*)hull.EdgesNative.GetUnsafePtr();
+            hull.Edges = (NativeHalfEdge*)hull.EdgesNative.GetUnsafePtr(); 
         }
         
-         // 为每个面构建对应的平面方程（包含法线和偏移）
+        // 为每个面构建对应的平面方程（包含法线和偏移）
         // 用于后续碰撞检测中的面裁剪、投影等操作
         public unsafe static void CreateFacesPlanes(ref NativeHull hull, ref NativeHullDef def)
         {
@@ -389,18 +421,18 @@ namespace UnityNativeHull
                 // plane.Offset：法线与中心点点积（也可理解为点到原点的距离）
                 hull.Planes[i].Normal = normalized;
                 hull.Planes[i].Offset = math.dot(normalized, centroid);
-
-                // 使用 Newell 方法计算多边形的法线向量
-                // 输入：一条边的两个顶点 a、b
-                float3 Newell(float3 a, float3 b)
-                {
-                    return new float3(
-                        (a.y - b.y) * (a.z + b.z), // x 分量
-                        (a.z - b.z) * (a.x + b.x), // y 分量
-                        (a.x - b.x) * (a.y + b.y)  // z 分量
-                    );
-                }
             }
+        }
+        
+        // 使用 Newell 方法计算多边形的法线向量，***这是一个算法
+        // 输入：一条边的两个顶点 a、b
+        public static float3 Newell(float3 a, float3 b)
+        {
+            return new float3(
+                (a.y - b.y) * (a.z + b.z), // x 分量
+                (a.z - b.z) * (a.x + b.x), // y 分量
+                (a.x - b.x) * (a.y + b.y)  // z 分量
+            );
         }
         
         // 按法线分组
@@ -434,12 +466,13 @@ namespace UnityNativeHull
                 // 临时 map，每个元素包含：
                 // - 一个 HashSet<int>：用于记录当前面组中所有顶点的索引（用于判断是否与其它面共享）
                 // - 一个面列表 List<DetailedFaceDef>：存储当前组的所有面
+                // 这里不用字典，是因为需要遍历，而列表更合适
                 var map = new List<(HashSet<int> Key, List<DetailedFaceDef> Value)>();
 
                 // 遍历当前法线下的所有面
                 foreach (var face in facesSharingNormal.Value)
                 {
-                    // 尝试查找当前面是否与已有组共享顶点
+                    // 尝试根据顶点索引，查找当前面是否与已有组共享顶点
                     var group = map.FirstOrDefault(pair => face.Indices.Any(pair.Key.Contains));
                     if (group.Key != null)
                     {
@@ -459,6 +492,7 @@ namespace UnityNativeHull
                 }
 
                 // 把该法线方向下的所有合并组加入最终结果
+                //select 相当于遍历map，只提取group.Value
                 result.AddRange(map.Select(group => group.Value));
             }
 
@@ -496,7 +530,7 @@ namespace UnityNativeHull
                 OutsideEdges.Clear();
 
                 // 遍历所有三角形（每 3 个索引构成一个三角形）
-                for (int i = 0; i < indices.Length - 1; i += 3)
+                for (int i = 0; i < indices.Length; i += 3)
                 {
                     int v1 = indices[i];
                     int v2 = indices[i + 1];

@@ -103,6 +103,7 @@ namespace UnityNativeHull
             float max = math.dot(direction, Vertices[index]);
             for (int i = 1; i < VertexCount; ++i)
             {
+                // 找到投影值最大的顶点索引，即为离平面最近的点
                 float dot = math.dot(direction, Vertices[i]);
                 if (dot > max)
                 {

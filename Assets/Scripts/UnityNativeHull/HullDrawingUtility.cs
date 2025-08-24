@@ -11,14 +11,14 @@ using UnityEditor;
 
 namespace UnityNativeHull
 {
-    // 定义调试标志的枚举类型，用于控制在调试过程中显示的内容
+    // 定义调试标志的枚举类型，用于控制在调试过程中显示的内容（加上这个特性后可以多选）
     [Flags]
     public enum DebugHullFlags
     {
         None = 0,           // 无标志
         PlaneNormals = 2,   // 显示平面法线
-        Indices = 4,       // 显示索引
-        Outline = 8,      // 显示轮廓
+        Indices = 4,        // 显示索引
+        Outline = 8,        // 显示轮廓
         All = ~0,           // 所有标志
     }
     
@@ -37,6 +37,7 @@ namespace UnityNativeHull
             if (BaseColor == default)
                 BaseColor = Color.yellow;
 
+            // 绘制边
             // 遍历每对边，所以迭代为+2
             for (int j = 0; j < hull.EdgeCount; j = j + 2)
             {
